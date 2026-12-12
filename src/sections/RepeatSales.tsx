@@ -115,14 +115,25 @@ export default function RepeatSales() {
     document.addEventListener('pointerdown', close); document.addEventListener('keydown', close);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
   }, [menuOpen]);
-  const goToStep = (value: number) => { setStep(value); setEditingId(null); setMenuOpen(false); };
+  const [basketYear, setBasketYear] = useState(1);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [view, setView] = useState('Revenue');
+  const views = isPlan ? ['Revenue', 'Settings', 'Basket', 'Details'] : ['Revenue', 'Basket', 'Details'];
+  const changeView = (name: string) => {
+    setView(name);
+    document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const goToStep = (value: number) => { changeView('Revenue'); setShowEarlier(false); setBasketYear(1); setStep(value); setEditingId(null); setMenuOpen(false); };
   const showExplanation = () => {
     setMenuOpen(false);
+    changeView('Details');
     const details = document.querySelector<HTMLDetailsElement>(isPlan ? '.rs-retention' : '.rs-story-assumptions');
     if (!details) return;
     details.open = true;
-    details.scrollIntoView({ behavior: 'instant', block: 'start' });
-    details.querySelector('summary')?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      details.scrollIntoView({ behavior: 'instant', block: 'start' });
+      details.querySelector('summary')?.focus({ preventScroll: true });
+    });
   };
   const showProjection = () => {
     const result = document.getElementById('rs-projection');
@@ -173,14 +184,23 @@ export default function RepeatSales() {
     </button>
   </div>;
   const storyBasket = <>
-    {continuing.length > 0 && <div className="rs-story-group"><h2>Continuing from earlier years <span>{continuing.length}</span></h2>{continuing.map(productRow)}</div>}
+    {continuing.length > 0 && <button className="rs-earlier rs-text-button" type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}>
+      {showEarlier ? 'Hide' : 'Show'} earlier products ({continuing.length}) <ChevronDown size={16} aria-hidden="true" />
+    </button>}
+    {continuing.length > 0 && <div className="rs-story-group" data-collapsed={!showEarlier}><h2>Continuing from earlier years <span>{continuing.length}</span></h2>{continuing.map(productRow)}</div>}
     {introduced.length > 0 && <div className="rs-story-group"><h2>{year === 1 ? 'Your starting product' : `New in year ${year}`}<span>{introduced.length}</span></h2>{introduced.map(productRow)}</div>}
     <button className="rs-story-add" type="button" onClick={() => openPicker(step === 0 ? 'first' : 'add')}>{step === 0 ? 'Choose a different starting product' : <><Plus size={18} aria-hidden="true" />{`Choose products for year ${year}`}</>}</button>
     {step > 0 && <p className="rs-story-takeaway"><ShoppingBasket size={20} aria-hidden="true" /><span><strong>{continuing.length} → {continuing.length + introduced.length} products</strong><small>The earlier basket carries forward.</small></span></p>}
   </>;
   const addInYear = (value: number) => { setReviewYear(value); openPicker('add'); };
+  const visibleYear = startGroups.includes(basketYear) ? basketYear : startGroups[0];
   const planBasket = <>
-    {startGroups.map(start => { const group = selected.filter(product => product.startYear === start); const later = (start - 1) * 12 >= months; return <div className="rs-story-group rs-plan-year" data-year={start} data-later={later || undefined} key={start}>
+    {startGroups.length > 1 && <label className="rs-basket-year">View products from
+      <select value={visibleYear} onChange={event => setBasketYear(Number(event.target.value))}>
+        {startGroups.map(start => <option key={start} value={start}>Year {start}</option>)}
+      </select>
+    </label>}
+    {startGroups.map(start => { const group = selected.filter(product => product.startYear === start); const later = (start - 1) * 12 >= months; return <div className="rs-story-group rs-plan-year" data-year={start} data-collapsed={start !== visibleYear} data-later={later || undefined} key={start}>
       <h2>Year {start}<span>{start === 1 ? group.length : `+${group.length}`} {group.length === 1 ? 'product' : 'products'}</span></h2>
       {later && <p className="rs-muted">Starts after this {durationLabel(months)} plan.</p>}
       {group.map(productRow)}
@@ -191,12 +211,15 @@ export default function RepeatSales() {
     <div className="rs-basket-footer"><span>{selected.length} products across your plan</span><button className="rs-text-button" type="button" disabled={!selected.length} onClick={() => setSelectedIds([])}>Clear basket</button></div>
   </>;
 
-  return <section id="repeat-sales" className="repeat-sales rs-narrative" aria-labelledby="repeat-sales-heading">
+  return <section id="repeat-sales" data-view={view} className="repeat-sales rs-narrative" aria-labelledby="repeat-sales-heading">
     <div className="rs-story-top">
       <nav className="rs-chapters" aria-label="Consultation chapters"><ol>{steps.map((label, index) => <li key={label}><button type="button" aria-current={step === index ? 'step' : undefined} data-done={index < step || undefined} onClick={() => goToStep(index)}><span className="rs-chapter-bar" aria-hidden="true" />{label}</button></li>)}</ol></nav>
       <div className="rs-more" ref={menuRef}><button type="button" className="rs-icon-button" aria-label="More options" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="rs-more-menu" onClick={() => setMenuOpen(value => !value)}><MoreHorizontal size={22} aria-hidden="true" /></button>
         {menuOpen && <div className="rs-more-menu" id="rs-more-menu" role="menu" aria-label="More options"><button type="button" role="menuitem" autoFocus onClick={() => { setMenuOpen(false); reset(); }}><RotateCcw size={18} aria-hidden="true" />Reset example</button><button type="button" role="menuitem" onClick={showExplanation}><CircleHelp size={18} aria-hidden="true" />{isPlan ? 'Assumptions & price source' : 'How this example works'}</button></div>}
       </div>
+    </div>
+    <div className="rs-views" role="group" aria-label="Chapter view">
+      {views.map(name => <button type="button" key={name} aria-pressed={view === name} onClick={() => changeView(name)}>{name}</button>)}
     </div>
     <header className="rs-intro rs-story-intro"><div><h1 id="repeat-sales-heading" ref={headingRef} tabIndex={-1}>{titles[step]}</h1><p>{step === 1 && firstId !== FIRST_PRODUCT_ID ? 'Keep your first product. Add everyday essentials.' : descriptions[step]}</p></div>{!isPlan && <button type="button" className="rs-text-button rs-skip" onClick={() => goToStep(3)}>Build my own plan<ArrowRight size={16} aria-hidden="true" /></button>}</header>
     {!isPlan ? <>
@@ -244,7 +267,10 @@ export default function RepeatSales() {
         </div>
       </div>
     </>}
-    <div className={`rs-mobile-summary${!isPlan ? ' rs-story-dock' : ''}`}>{!isPlan ? <><div className="rs-mobile-summary-copy"><p><span>RM </span>{formatTotal(annualRevenue)}</p><span>Year {year} · before costs</span></div><button type="button" onClick={() => goToStep(step + 1)}>{['Next: year 2', 'Next: year 3', 'My 20-year plan'][step]}<ArrowRight size={18} aria-hidden="true" /></button></> : <><div className="rs-mobile-summary-copy"><span>{durationLabel(months)}</span><p><span>RM </span>{formatTotal(projection.total)}</p><span>Revenue before costs</span></div><button type="button" onClick={showProjection}>See the chart<ArrowRight size={18} aria-hidden="true" /></button></>}</div>
+    <div className={`rs-mobile-summary${!isPlan ? ' rs-story-dock' : ''}`}>{!isPlan ? <><div className="rs-mobile-summary-copy"><p><span>RM </span>{formatTotal(annualRevenue)}</p><span>Year {year} · before costs</span></div><button type="button" onClick={() => goToStep(step + 1)}>{['Next: year 2', 'Next: year 3', 'My 20-year plan'][step]}<ArrowRight size={18} aria-hidden="true" /></button></> : <><div className="rs-mobile-summary-copy"><span>{durationLabel(months)}</span><p><span>RM </span>{formatTotal(projection.total)}</p><span>Revenue before costs</span></div><button type="button" onClick={() => {
+      if (view === 'Revenue') changeView('Settings');
+      else { changeView('Revenue'); requestAnimationFrame(showProjection); }
+    }}>{view === 'Revenue' ? 'Edit plan' : 'See the chart'}<ArrowRight size={18} aria-hidden="true" /></button></>}</div>
     <ProductSheet product={editing} cycleLabel={cycleLabel} startYears={isPlan ? startYears : undefined} fixedStart={editing?.id === firstId} canRemove={!!editing && (isPlan || editing.startYear === year && year > 1)} showSource={showSource} onInterval={(id, every) => setIntervals(previous => ({ ...previous, [id]: every }))} onStartYear={changeStartYear} onRemove={id => { toggleProduct(id); setEditingId(null); }} onClose={() => setEditingId(null)} />
     <ProductPicker open={pickerOpen} mode={pickerMode} catalog={isPlan || pickerMode === 'first' ? catalog : catalog.filter(product => product.startYear <= year || !selectedIds.includes(product.id))} selectedIds={selectedIds} firstId={firstId} startYear={year} lockedIds={!isPlan ? continuing.map(product => product.id) : []} showSource={showSource} onClose={() => setPickerOpen(false)} onToggle={toggleProduct} onChooseFirst={chooseFirst} />
   </section>;
