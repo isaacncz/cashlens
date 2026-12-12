@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
 export async function checkCompoundFlow(page, width) {
+  const view = async name => {
+    if (width < 1200) await page.locator('.rs-views').getByRole('button', { name, exact: true }).click();
+  };
   const chapter = name => page.getByRole('navigation', { name: 'Consultation chapters' }).getByRole('button', { name, exact: true });
   const sheet = page.getByRole('dialog', { name: /^Edit / });
   const edit = async id => { await page.locator(`.rs-story-product[data-product-id="${id}"] button`).click(); await sheet.waitFor(); return sheet; };
@@ -18,6 +21,7 @@ export async function checkCompoundFlow(page, width) {
     const box = await dock.boundingBox(), main = await page.locator('#main-content').boundingBox();
     assert.ok(main.y + main.height <= box.y + 1, 'The action dock never covers the story');
   }
+  await view('Basket');
   for (const button of await page.locator('.rs-chapters button, .rs-product-row, .rs-more > button').all()) assert.ok((await button.boundingBox()).height >= 44);
   await edit('124106');
   assert.equal(await sheet.getByRole('button', { name: /Remove product/ }).count(), 0, 'The starting product stays in the story');
@@ -36,6 +40,7 @@ export async function checkCompoundFlow(page, width) {
   assert.equal(await page.locator('.rs-story-product').count(), 3, 'Year 2 retains toothpaste and adds two products');
   assert.equal(await page.locator('.rs-new-label').count(), 2);
   assert.equal(await page.locator('.rs-story-amount').innerText(), 'RM 594.00', 'The chapter emphasizes annual, not cumulative, revenue');
+  await view('Basket');
   await page.getByRole('button', { name: 'Choose products for year 2', exact: true }).click();
   const additions = page.getByRole('dialog', { name: 'Choose products', exact: true });
   assert.ok(await additions.getByRole('checkbox', { name: 'Select Glister Multi-Action Toothpaste, 200g', exact: true }).isDisabled(), 'Earlier products carry forward in the guided story');
@@ -50,6 +55,7 @@ export async function checkCompoundFlow(page, width) {
   assert.equal(await page.locator('.rs-story-product').count(), 4);
   assert.equal(await page.locator('.rs-new-label').count(), 1);
   assert.equal(await page.locator('.rs-story-amount').innerText(), 'RM 2,142');
+  await view('Basket');
   const growthStory = page.getByRole('switch', { name: /Now add one new customer a year/ });
   await growthStory.uncheck();
   assert.equal(await page.locator('.rs-story-amount').innerText(), 'RM 714.00', 'Basket and customer growth are independently visible');
@@ -57,23 +63,34 @@ export async function checkCompoundFlow(page, width) {
   assert.deepEqual(await page.locator('.rs-story-receipt [data-state=reached]').evaluateAll(bars => bars.map(bar => bar.dataset.year)), ['1', '2', '3'], 'Year 3 lights three yearly bars');
   assert.equal(await page.locator('.rs-story-receipt [data-state=later]').count(), 2, 'Later years stay faint');
   assert.equal(await page.locator('.rs-story-delta').innerText(), '+RM 954.00 vs year 2 · 1.8×');
-  if (width < 768) assert.ok((await page.locator('.rs-story-receipt').boundingBox()).y < (await page.locator('.rs-story-product').first().boundingBox()).y, 'The result comes before the basket on phones');
+  if (width < 1200) {
+    assert.ok(await page.locator('.rs-story-receipt').isHidden());
+    await view('Revenue');
+    assert.ok(await page.locator('.rs-story-receipt').isVisible());
+  }
   await chapter('My plan').click();
   assert.equal(await page.getByRole('group', { name: 'Consultation view' }).count(), 0, 'Inputs and results share one view');
   assert.equal(await page.locator('.rs-result [data-year]').count(), 20, 'My plan shows one bar per year');
+  await view('Settings');
   assert.ok(await period('20 years').isChecked());
   assert.equal(await page.locator('#rs-customers-per-year').inputValue(), '1');
   assert.match(await page.locator('#rs-growth-help').innerText(), /reach 20 customers in year 20/);
+  await view('Revenue');
   assert.equal(await page.locator('.rs-revenue').innerText(), 'RM 149,104', 'Totals from RM 1,000 show whole ringgit');
+  await view('Details');
   assert.equal(await page.locator('.rs-insight').innerText(), 'From year 3, your starting customer’s basket holds at RM 714 a year. After that, new customers add about RM 714 more each year. Growth stops at the 20-customer cap in year 20.');
+  await view('Settings');
   await customMonths(36);
   assert.equal(await page.locator('.rs-revenue').innerText(), 'RM 3,448');
   await customMonths(48);
   assert.deepEqual(await page.locator('.rs-plan-year').evaluateAll(groups => groups.map(group => group.dataset.year)), ['1', '2', '3'], 'The basket is grouped by start year');
+  await view('Basket');
+  if (width < 1200) await page.locator('.rs-basket-year select').selectOption('2');
   await edit('126449');
   await sheet.getByRole('combobox', { name: 'Start year for Satinique Smooth Moisture Shampoo, 280ml', exact: true }).selectOption('4');
   await done();
   assert.equal(await page.locator('.rs-plan-year[data-year="4"] .rs-story-product').count(), 1, 'A rescheduled product moves to its start year');
+  await view('Settings');
   await period('5 years').check();
   assert.equal(await page.locator('.rs-result [data-year]').count(), 5);
   await customMonths(12);
@@ -91,20 +108,25 @@ export async function checkCompoundFlow(page, width) {
   assert.equal(await page.locator('#rs-customers-per-year').inputValue(), '0');
   assert.match(await page.locator('#rs-growth-help').innerText(), /Growth is off/);
   await page.getByRole('button', { name: 'Increase new customers a year', exact: true }).click();
+  await view('Details');
   await page.locator('.rs-retention > summary').click();
   await page.getByRole('radio', { name: 'Annual attrition', exact: true }).check();
+  await view('Settings');
   await page.getByRole('spinbutton', { name: 'Annual customer retention percent', exact: true }).fill('50');
   await page.locator('#rs-months').fill('13');
   assert.equal(await page.locator('.rs-result [data-year]').count(), 2, 'A 13-month plan has a partial second year');
+  await view('Revenue');
   await page.getByRole('button', { name: 'Running total', exact: true }).click();
   await page.locator('.rs-chart').waitFor();
   const ticks = await page.locator('.rs-chart > text').allTextContents();
   assert.ok(ticks.includes('Today') && ticks.includes('13m'), `Short plans keep month ticks: ${ticks}`);
   await page.getByRole('checkbox', { name: 'By category', exact: true }).check();
   assert.ok(await page.locator('.rs-chart [data-category]').count());
+  await view('Details');
   await page.locator('.rs-year-revenue > summary').click();
   assert.equal(await page.locator('.rs-year-revenue tbody tr').count(), 2);
   assert.match(await page.locator('.rs-year-revenue tbody tr').last().innerText(), /2 \(1 mo\)/);
+  await view('Basket');
   await page.getByRole('button', { name: 'Clear basket', exact: true }).click();
   assert.equal(await page.locator('.rs-revenue').innerText(), 'RM 0.00');
   await reset();

@@ -35,7 +35,15 @@ export default function LayerChart({ layers, reached, current, variant, label }:
     return () => observer.disconnect();
   }, []);
   const story = variant === 'story';
-  const height = story ? 132 : width < 480 ? 200 : 250;
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1199px) and (max-height: 859px)');
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const height = story ? 132 : compact ? (width < 480 ? 128 : 176) : width < 480 ? 200 : 250;
   const left = story ? 4 : width < 480 ? 40 : 48, right = 4, top = story ? 22 : 12, bottom = 24;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const peak = Math.max(1, ...layers.map(layer => layer.original + layer.added)), step = niceStep(peak), maximum = Math.ceil(peak / step) * step;
